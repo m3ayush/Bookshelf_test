@@ -1,26 +1,150 @@
 @import "tailwindcss";
 
+/* ============================================================
+   My Bookshelf — "creamy library" design system (Tailwind v4)
+   Tokens here generate utilities (bg-paper, text-ink, ...).
+   Keep hex values in sync with lib/theme.ts (3D + JS use that).
+   ============================================================ */
+@theme {
+  /* Typeface pairing: editorial serif display + humanist sans */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-fraunces), ui-serif, Georgia, "Times New Roman", serif;
+
+  /* Paper / parchment surfaces */
+  --color-paper: #f4ecd8;
+  --color-paper-light: #fbf6ea;
+  --color-paper-raised: #efe4cb;
+  --color-paper-muted: #e6d8bb;
+
+  /* Ink (text) */
+  --color-ink: #2a2420;
+  --color-ink-soft: #5c5147;
+  --color-ink-faint: #8a7d6c;
+
+  /* Wood / shelf */
+  --color-wood: #6e4a2f;
+  --color-wood-dark: #3d2918;
+  --color-wood-light: #946a45;
+
+  /* Accents */
+  --color-brass: #be8a32;
+  --color-brass-bright: #e2b85f;
+  --color-leather: #7c3b34;
+  --color-sage: #616f52;
+
+  /* Lines */
+  --color-line: #d9c9a6;
+
+  /* Rounding */
+  --radius-card: 0.9rem;
+
+  /* Easing for cinematic motion */
+  --ease-cinematic: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Semantic vars available to plain CSS / JS reads */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scrollbar-color: var(--color-brass) transparent;
   }
+
+  body {
+    background-color: var(--color-paper);
+    /* faint paper grain — subtle, baked alpha so no pseudo-element stacking */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.04 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-serif);
+    font-optical-sizing: auto;
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background-color: var(--color-brass-bright);
+    color: var(--color-wood-dark);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brass);
+    outline-offset: 2px;
+  }
+
+  /* Thin warm scrollbar */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-paper-muted);
+    border-radius: 9999px;
+    border: 2px solid var(--color-paper);
+  }
+  ::-webkit-scrollbar-thumb:hover { background: var(--color-brass); }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer utilities {
+  /* warm, soft elevation used by panels/cards */
+  .shadow-warm {
+    box-shadow:
+      0 1px 2px rgba(61, 41, 24, 0.06),
+      0 8px 24px -8px rgba(61, 41, 24, 0.18);
+  }
+  .text-balance { text-wrap: balance; }
+}
+
+/* Loading-screen "book spines" equalizer */
+@keyframes spine-rise {
+  0%, 100% { transform: scaleY(0.42); opacity: 0.5; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+.animate-spine-rise {
+  transform-origin: bottom;
+  animation: spine-rise 1.1s var(--ease-cinematic) infinite;
+}
+
+/* Details panel slide-in */
+@keyframes slide-in-right {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.animate-slide-in-right {
+  animation: slide-in-right 0.4s var(--ease-cinematic);
+}
+@keyframes slide-in-left {
+  from { transform: translateX(-24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.animate-slide-in-left {
+  animation: slide-in-left 0.4s var(--ease-cinematic);
+}
+@keyframes pop-in {
+  0% { transform: scale(0.85) translateY(8px); opacity: 0; }
+  60% { transform: scale(1.03) translateY(0); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+.animate-pop-in {
+  animation: pop-in 0.55s var(--ease-cinematic);
+}
+@keyframes confetti-fall {
+  0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(105vh) rotate(720deg); opacity: 0.9; }
+}
+
+/* Respect reduced motion globally */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
