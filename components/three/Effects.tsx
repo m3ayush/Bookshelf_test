@@ -1,18 +1,27 @@
 "use client";
 
-import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
+import {
+  Bloom,
+  BrightnessContrast,
+  EffectComposer,
+  HueSaturation,
+  Vignette,
+} from "@react-three/postprocessing";
 
-/** Warm bloom on the brass + a gentle vignette to frame the scene. */
+/** Soft warm bloom, a touch more contrast/saturation, and a gentle vignette
+ *  to give the scene a graded, photographic finish. */
 export function Effects() {
   return (
-    <EffectComposer enableNormalPass={false}>
+    <EffectComposer enableNormalPass={false} multisampling={4}>
       <Bloom
-        intensity={0.34}
-        luminanceThreshold={0.82}
-        luminanceSmoothing={0.22}
+        intensity={0.42}
+        luminanceThreshold={0.78}
+        luminanceSmoothing={0.25}
         mipmapBlur
       />
-      <Vignette offset={0.26} darkness={0.62} />
+      <HueSaturation saturation={0.1} />
+      <BrightnessContrast brightness={0.0} contrast={0.08} />
+      <Vignette offset={0.28} darkness={0.6} />
     </EffectComposer>
   );
 }

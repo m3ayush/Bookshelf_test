@@ -18,9 +18,9 @@ export function CameraRig({
   const ready = useBookshelf((s) => s.ready);
   const setIntroDone = useBookshelf((s) => s.setIntroDone);
 
-  // initial pose (held behind the loading screen)
+  // initial pose (held behind the loading screen): high, wide, slightly off-axis
   useEffect(() => {
-    camera.position.set(0, targetY + 1.3, distance + 3.1);
+    camera.position.set(-1.4, targetY + 1.7, distance + 3.4);
     camera.lookAt(0, targetY, 0);
   }, [camera, targetY, distance]);
 
@@ -40,15 +40,23 @@ export function CameraRig({
       return;
     }
 
-    const tl = gsap.timeline();
+    // glide down through a gentle arc (via a mid waypoint) and settle in close,
+    // then ease back a hair for a cinematic "breath" at the end.
+    const tl = gsap.timeline({ onComplete: () => setIntroDone(true) });
     tl.to(camera.position, {
+      x: 0.6,
+      y: targetY + 0.35,
+      z: distance - 0.6,
+      duration: 1.7,
+      ease: "power2.inOut",
+      onUpdate: look,
+    }).to(camera.position, {
       x: 0,
       y: targetY,
       z: distance,
-      duration: 2.4,
-      ease: "power3.out",
+      duration: 1.2,
+      ease: "power2.out",
       onUpdate: look,
-      onComplete: () => setIntroDone(true),
     });
 
     return () => {

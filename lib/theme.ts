@@ -13,8 +13,8 @@ export const palette = {
   inkSoft: "#5c5147",
   inkFaint: "#8a7d6c",
 
-  wood: "#6e4a2f",
-  woodDark: "#3d2918",
+  wood: "#5a3a22",
+  woodDark: "#2c1c10",
   woodLight: "#946a45",
 
   brass: "#be8a32",
@@ -29,16 +29,16 @@ export type PaletteKey = keyof typeof palette;
 
 /** A warm, library-friendly set of spine colors for procedural book spines. */
 export const spinePalette = [
-  "#7c3b34", // leather red
-  "#3d5a45", // forest
-  "#2f4858", // slate blue
-  "#8a5a2b", // tan
-  "#6e4a2f", // walnut
-  "#b07d3c", // ochre
-  "#4a3b5c", // plum
-  "#5c6b52", // sage
-  "#9a4f3a", // terracotta
-  "#33424d", // ink blue
+  "#7c2f2c", // leather red
+  "#2f5740", // forest
+  "#26414f", // slate blue
+  "#8a5424", // cognac
+  "#4a3326", // walnut
+  "#9a6a2e", // ochre
+  "#433458", // plum
+  "#55603f", // sage olive
+  "#94402f", // terracotta
+  "#2a3640", // ink blue
 ] as const;
 
 /** Easing used across GSAP timelines for a calm, cinematic feel. */
