@@ -1,9 +1,18 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import * as THREE from "three";
 import { woodTextures } from "./textures";
-import { BOARD_T, DEPTH, ROW_H, SIDE_T } from "./layout";
+import {
+  BOARD_T,
+  CASE_INNER_W,
+  CASE_OUTER_W,
+  CASE_ROWS,
+  DEPTH,
+  ROW_H,
+  SIDE_T,
+  type CasePlacement,
+} from "./layout";
 
 interface WoodOpts {
   repeat: [number, number];
@@ -39,48 +48,107 @@ function makeWood(
     envMapIntensity,
   });
   m.normalScale.set(0.7, 0.7);
-  return { material: m, textures: maps };
+  return m;
 }
 
-/** Wooden bookcase that grows a shelf board per row of books. */
-export function Bookcase({ rows, width }: { rows: number; width: number }) {
-  const span = rows * ROW_H; // top board sits at y = span
-  const centerY = (span - BOARD_T) / 2;
-  const totalH = span + BOARD_T;
-  const outerW = width + SIDE_T * 2;
+/* Every case is the same size now, so the whole wall shares one material
+ * set, built once and kept for the life of the app. */
+let woodMats: {
+  shelf: THREE.MeshStandardMaterial;
+  side: THREE.MeshStandardMaterial;
+  back: THREE.MeshStandardMaterial;
+  molding: THREE.MeshStandardMaterial;
+} | null = null;
 
-  const built = useMemo(() => {
-    const tex = woodTextures();
-    const shelf = makeWood(tex, { repeat: [width / 1.1, DEPTH / 1.1] });
-    const side = makeWood(tex, {
+function caseMaterials() {
+  if (woodMats) return woodMats;
+  const tex = woodTextures();
+  const totalH = CASE_ROWS * ROW_H + BOARD_T;
+  const outerW = CASE_OUTER_W;
+  woodMats = {
+    shelf: makeWood(tex, { repeat: [CASE_INNER_W / 1.1, DEPTH / 1.1] }),
+    side: makeWood(tex, {
       repeat: [DEPTH / 1.1, totalH / 1.3],
       rotate: true,
       tint: "#e7e1d6",
-    });
-    const back = makeWood(tex, {
-      repeat: [width / 1.4, totalH / 1.4],
+    }),
+    back: makeWood(tex, {
+      repeat: [CASE_INNER_W / 1.4, totalH / 1.4],
       rotate: true,
       tint: "#8c7d6b",
       roughness: 1,
       envMapIntensity: 0.18,
-    });
-    const molding = makeWood(tex, {
+    }),
+    molding: makeWood(tex, {
       repeat: [outerW / 1.0, 0.5],
       tint: "#b8a890",
       envMapIntensity: 0.4,
-    });
-    return { shelf, side, back, molding };
-  }, [width, totalH, outerW]);
+    }),
+  };
+  return woodMats;
+}
 
-  useEffect(
-    () => () => {
-      for (const part of Object.values(built)) {
-        part.material.dispose();
-        for (const t of part.textures) t.dispose();
-      }
-    },
-    [built],
-  );
+/* Brass nameplates, cached per label (labels repeat across sessions of the
+ * same shelf, and there are only ever a handful). */
+const plateCache = new Map<string, THREE.MeshStandardMaterial>();
+
+function plateMaterial(name: string) {
+  const hit = plateCache.get(name);
+  if (hit) return hit;
+
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 112;
+  const ctx = c.getContext("2d")!;
+
+  const g = ctx.createLinearGradient(0, 0, 0, 112);
+  g.addColorStop(0, "#e8c476");
+  g.addColorStop(0.45, "#c99e4a");
+  g.addColorStop(0.55, "#b98c38");
+  g.addColorStop(1, "#a97f31");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 112);
+
+  ctx.strokeStyle = "rgba(60,40,10,0.55)";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 10, 492, 92);
+  ctx.strokeStyle = "rgba(255,240,200,0.5)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(14, 14, 484, 84);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "600 44px Georgia, 'Times New Roman', serif";
+  // engraved: light catch below, dark inked letterform on top
+  ctx.fillStyle = "rgba(255,244,214,0.55)";
+  ctx.fillText(name.toUpperCase(), 256, 58 + 2, 460);
+  ctx.fillStyle = "#3a2a12";
+  ctx.fillText(name.toUpperCase(), 256, 58, 460);
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({
+    map,
+    metalness: 0.7,
+    roughness: 0.32,
+    envMapIntensity: 1.1,
+  });
+  plateCache.set(name, m);
+  return m;
+}
+
+/** One wooden bookcase (fixed CASE_ROWS × PER_ROW) with a brass nameplate. */
+export function Bookcase({ name }: { name: string }) {
+  const rows = CASE_ROWS;
+  const width = CASE_INNER_W;
+  const span = rows * ROW_H; // top board sits at y = span
+  const centerY = (span - BOARD_T) / 2;
+  const totalH = span + BOARD_T;
+  const outerW = CASE_OUTER_W;
+
+  const mats = useMemo(() => caseMaterials(), []);
+  const plate = useMemo(() => plateMaterial(name), [name]);
 
   return (
     <group>
@@ -89,7 +157,7 @@ export function Bookcase({ rows, width }: { rows: number; width: number }) {
         <mesh
           key={r}
           position={[0, r * ROW_H - BOARD_T / 2, 0]}
-          material={built.shelf.material}
+          material={mats.shelf}
           castShadow
           receiveShadow
         >
@@ -100,7 +168,7 @@ export function Bookcase({ rows, width }: { rows: number; width: number }) {
       {/* back panel */}
       <mesh
         position={[0, centerY, -DEPTH / 2 - 0.03]}
-        material={built.back.material}
+        material={mats.back}
         receiveShadow
       >
         <boxGeometry args={[width, totalH, 0.06]} />
@@ -111,7 +179,7 @@ export function Bookcase({ rows, width }: { rows: number; width: number }) {
         <mesh
           key={s}
           position={[s * (width / 2 + SIDE_T / 2), centerY, 0]}
-          material={built.side.material}
+          material={mats.side}
           castShadow
           receiveShadow
         >
@@ -121,25 +189,56 @@ export function Bookcase({ rows, width }: { rows: number; width: number }) {
 
       {/* crown molding (stepped) + plinth for furniture detail */}
       <group position={[0, span + BOARD_T, 0]}>
-        <mesh material={built.molding.material} castShadow receiveShadow>
+        <mesh material={mats.molding} castShadow receiveShadow>
           <boxGeometry args={[outerW + 0.04, BOARD_T * 0.9, DEPTH + 0.1]} />
         </mesh>
-        <mesh
-          position={[0, BOARD_T * 0.8, 0]}
-          material={built.molding.material}
-          castShadow
-        >
+        <mesh position={[0, BOARD_T * 0.8, 0]} material={mats.molding} castShadow>
           <boxGeometry args={[outerW + 0.12, BOARD_T * 0.8, DEPTH + 0.18]} />
+        </mesh>
+
+        {/* brass nameplate on the crown — the case's identity */}
+        <mesh position={[0, BOARD_T * 0.25, (DEPTH + 0.1) / 2 + 0.012]} castShadow>
+          <boxGeometry args={[0.92, 0.2, 0.022]} />
+          <meshStandardMaterial
+            color="#8f6b28"
+            metalness={0.7}
+            roughness={0.35}
+          />
+        </mesh>
+        <mesh
+          position={[0, BOARD_T * 0.25, (DEPTH + 0.1) / 2 + 0.024]}
+          material={plate}
+        >
+          <planeGeometry args={[0.88, 0.19]} />
         </mesh>
       </group>
       <mesh
         position={[0, -BOARD_T * 0.9, 0]}
-        material={built.molding.material}
+        material={mats.molding}
         castShadow
         receiveShadow
       >
         <boxGeometry args={[outerW + 0.12, BOARD_T * 1.6, DEPTH + 0.18]} />
       </mesh>
     </group>
+  );
+}
+
+/** The whole wall: one named case per CASE_CAPACITY books. */
+export function Bookcases({
+  cases,
+  names,
+}: {
+  cases: CasePlacement[];
+  names: string[];
+}) {
+  return (
+    <>
+      {cases.map((c) => (
+        <group key={c.index} position={[c.x, 0, 0]}>
+          <Bookcase name={names[c.index] ?? `Shelf ${c.index + 1}`} />
+        </group>
+      ))}
+    </>
   );
 }

@@ -10,7 +10,6 @@ export interface Level {
   /** Short description of the perk unlocked at this level. */
   perk?: string;
   unlocksGenreShelves?: boolean;
-  unlocksSecondCase?: boolean;
 }
 
 export const LEVELS: Level[] = [
@@ -25,13 +24,7 @@ export const LEVELS: Level[] = [
     perk: "Genre-sorted shelves",
     unlocksGenreShelves: true,
   },
-  {
-    index: 5,
-    name: "Librarian",
-    min: 20,
-    perk: "A second bookcase",
-    unlocksSecondCase: true,
-  },
+  { index: 5, name: "Librarian", min: 20 },
 ];
 
 export function levelForCount(booksRead: number): Level {
@@ -60,8 +53,4 @@ export function progressToNext(booksRead: number): number {
 
 export function genreShelvesUnlocked(booksRead: number): boolean {
   return levelForCount(booksRead).index >= 4;
-}
-
-export function secondCaseUnlocked(booksRead: number): boolean {
-  return levelForCount(booksRead).index >= 5;
 }

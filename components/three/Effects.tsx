@@ -12,7 +12,7 @@ import {
  *  to give the scene a graded, photographic finish. */
 export function Effects() {
   return (
-    <EffectComposer enableNormalPass={false} multisampling={4}>
+    <EffectComposer enableNormalPass={false} multisampling={2}>
       <Bloom
         intensity={0.42}
         luminanceThreshold={0.78}

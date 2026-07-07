@@ -6,6 +6,28 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "safarnama",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "/Users/ayushmanbhatnagar/Developer/safarnama",
+        "run",
+        "dev"
+      ],
+      "port": 4310
+    },
+    {
+      "name": "safarnama-ai",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "/Users/ayushmanbhatnagar/Developer/safarnama.ai",
+        "run",
+        "dev"
+      ],
+      "port": 4311
     }
   ]
 }

@@ -63,7 +63,7 @@ export function DetailsPanel() {
         {book.coverUrl && !coverFailed ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={book.coverUrl}
+            src={`/api/cover?url=${encodeURIComponent(book.coverUrl)}`}
             alt={book.title}
             onError={() => setCoverFailed(true)}
             className="h-40 w-28 shrink-0 rounded-md object-cover shadow-warm"

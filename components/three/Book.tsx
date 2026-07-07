@@ -3,38 +3,77 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
-import { RoundedBox } from "@react-three/drei";
 import type { ShelfItem } from "@/lib/books/types";
 import { useBookshelf } from "@/lib/store";
-import { bookHeight, DEPTH, SLOT_W } from "./layout";
-import { jitter, makeSpineArt, spineColor } from "./spineTexture";
+import { bookHeight, DEPTH } from "./layout";
+import { jitter, spineColor } from "./spineTexture";
 import { clothNormalMap, paperTextures } from "./textures";
-import { useCoverTexture } from "./useCoverTexture";
+import {
+  getCaseGeometry,
+  getHitGeometry,
+  getPageGeometry,
+  pageBlock,
+} from "./caseGeometry";
+import { createJacket } from "./jacketTexture";
+import { loadCover } from "./coverLoader";
 
-const WIDTH = SLOT_W * 0.82; // book thickness (x)
-const BOARD_T = WIDTH * 0.11; // front/back cover board thickness
-const SPINE_T = DEPTH * 0.04; // spine bridge thickness (z)
-const SQUARE = 0.014; // cover overhang past the page block ("the square")
+// The whole book pivots around its bottom-front edge (where it meets the
+// shelf lip) so hovering tips it out like a finger pulling the headcap.
+const PIVOT_Z = DEPTH / 2;
+const TILT = 0.38; // hover tip-out angle (rad)
 
-// Where a selected book floats to (in front of the case, left of the panel).
-const PRESENT_X = -0.7;
-const PRESENT_Z = 2.6;
-const PRESENT_ROT_Y = -1.12;
-const PRESENT_ROT_X = -0.08;
+// A selected book floats to a point *in front of the camera* (not a fixed
+// world spot), so presenting works from any orbit angle. Shifted left to
+// clear the details panel on the right.
+const PRESENT_DIST = 3.2;
+const PRESENT_SHIFT = -0.55;
+
+const _fwd = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _center = new THREE.Vector3();
+const _toCam = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 
 const noRaycast = () => null;
 
-/** A single hardback on the shelf; floats out to present its cover when selected. */
+/* shared, lazily-built materials — one instance across every book */
+let pageMatCache: THREE.MeshStandardMaterial | null = null;
+function sharedPageMaterial() {
+  if (pageMatCache) return pageMatCache;
+  const { map, normalMap } = paperTextures();
+  pageMatCache = new THREE.MeshStandardMaterial({
+    map,
+    normalMap,
+    roughness: 0.92,
+    metalness: 0,
+    envMapIntensity: 0.15,
+  });
+  pageMatCache.normalScale.set(0.6, 0.6);
+  return pageMatCache;
+}
+
+let innerMatCache: THREE.MeshStandardMaterial | null = null;
+function sharedInnerMaterial() {
+  if (innerMatCache) return innerMatCache;
+  innerMatCache = new THREE.MeshStandardMaterial({
+    color: "#e8dfc9",
+    roughness: 0.85,
+    metalness: 0,
+    envMapIntensity: 0.15,
+  });
+  return innerMatCache;
+}
+
+/** A single hardback on the shelf; tips out on hover, floats out to present
+ *  its cover when selected. */
 export function Book({
   item,
   x,
   baseY,
-  presentY,
 }: {
   item: ShelfItem;
   x: number;
   baseY: number;
-  presentY: number;
 }) {
   const hover = useBookshelf((s) => s.hover);
   const select = useBookshelf((s) => s.select);
@@ -51,77 +90,53 @@ export function Book({
     );
     const j = jitter(item.book.id, 9);
     c.offsetHSL((j - 0.5) * 0.02, (j - 0.5) * 0.05, (j - 0.5) * 0.07);
-    return c;
+    return `#${c.getHexString()}`;
   }, [item.shelfGenre, item.book.categories, item.book.id]);
 
-  const spineArt = useMemo(
-    () => makeSpineArt(item.book.title, item.book.authors[0] ?? ""),
-    [item.book.title, item.book.authors],
-  );
-  const coverTex = useCoverTexture(item.book.coverUrl, isHovered || isSelected);
-
-  // materials ------------------------------------------------------------
-  const clothMat = useMemo(() => {
-    const m = new THREE.MeshStandardMaterial({
-      color: clothColor,
-      roughness: 0.64,
-      metalness: 0.0,
-      normalMap: clothNormalMap(),
-      envMapIntensity: 0.5,
-    });
-    m.normalScale.set(0.45, 0.45);
-    return m;
-  }, [clothColor]);
-
-  const pageMat = useMemo(() => {
-    const { map, normalMap } = paperTextures();
-    const m = new THREE.MeshStandardMaterial({
-      map,
-      normalMap,
-      roughness: 0.92,
-      metalness: 0.0,
-      envMapIntensity: 0.15,
-    });
-    m.normalScale.set(0.6, 0.6);
-    return m;
-  }, []);
-
-  const spineMat = useMemo(
+  const jacket = useMemo(
     () =>
-      new THREE.MeshStandardMaterial({
-        map: spineArt,
-        transparent: true,
-        alphaTest: 0.04,
-        roughness: 0.42,
-        metalness: 0.35,
-        envMapIntensity: 0.8,
-      }),
-    [spineArt],
+      createJacket(item.book.title, item.book.authors[0] ?? "", clothColor),
+    [item.book.title, item.book.authors, clothColor],
   );
+  useEffect(() => () => jacket.dispose(), [jacket]);
 
-  const coverMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        map: coverTex ?? undefined,
-        roughness: 0.46,
-        metalness: 0.0,
-        envMapIntensity: 0.55,
-        side: THREE.DoubleSide,
-      }),
-    [coverTex],
-  );
-
-  // dispose each resource when it's replaced (or on unmount), but never a
-  // resource that's still in use — these guards are intentionally separate.
-  useEffect(() => () => clothMat.dispose(), [clothMat]);
-  useEffect(() => () => pageMat.dispose(), [pageMat]);
+  // pull the real cover art in as soon as we exist (queued, cached)
   useEffect(() => {
+    const url = item.book.coverUrl;
+    if (!url) return;
+    let on = true;
+    loadCover(url)
+      .then((img) => {
+        if (on) jacket.applyCover(img);
+      })
+      .catch(() => {});
     return () => {
-      spineMat.dispose();
-      spineArt.dispose();
+      on = false;
     };
-  }, [spineMat, spineArt]);
-  useEffect(() => () => coverMat.dispose(), [coverMat]);
+  }, [jacket, item.book.coverUrl]);
+
+  const jacketMat = useMemo(() => {
+    const m = new THREE.MeshStandardMaterial({
+      map: jacket.texture,
+      normalMap: clothNormalMap(),
+      roughness: 0.55,
+      metalness: 0.05,
+      envMapIntensity: 0.55,
+    });
+    m.normalScale.set(0.28, 0.28);
+    return m;
+  }, [jacket]);
+  useEffect(() => () => jacketMat.dispose(), [jacketMat]);
+
+  const caseMaterials = useMemo(
+    () => [jacketMat, sharedInnerMaterial()],
+    [jacketMat],
+  );
+
+  const caseGeo = useMemo(() => getCaseGeometry(h), [h]);
+  const pageGeo = useMemo(() => getPageGeometry(h), [h]);
+  const hitGeo = useMemo(() => getHitGeometry(h), [h]);
+  const pagesZ = useMemo(() => pageBlock(h).z, [h]);
 
   // shelf micro-variation: a small lean, a hint of yaw, a few books set back.
   const rest = useMemo(() => {
@@ -154,20 +169,35 @@ export function Book({
     let lam = 9;
 
     if (isSelected) {
-      px = PRESENT_X - x;
-      py = presentY - (baseY + h / 2) + Math.sin(t * 0.7) * 0.012;
-      pz = PRESENT_Z;
-      ry = PRESENT_ROT_Y + Math.sin(t * 0.45) * 0.12; // slow turn to the cover
-      rx = PRESENT_ROT_X + Math.sin(t * 0.6) * 0.015;
+      const cam = state.camera;
+      cam.getWorldDirection(_fwd);
+      _right.crossVectors(_fwd, UP).normalize();
+      _center
+        .copy(cam.position)
+        .addScaledVector(_fwd, PRESENT_DIST)
+        .addScaledVector(_right, PRESENT_SHIFT);
+      _center.y = Math.max(_center.y, h * 0.7) + Math.sin(t * 0.7) * 0.012;
+
+      // yaw the front cover (+x locally) toward the camera, with a slow sway
+      _toCam.subVectors(cam.position, _center);
+      ry = Math.atan2(-_toCam.z, _toCam.x) + Math.sin(t * 0.45) * 0.12;
+      rx = -0.05 + Math.sin(t * 0.6) * 0.015;
       rz = 0;
+
+      // land the book's *center* on the present point, accounting for the
+      // bottom-front pivot rotated by the present yaw.
+      px = _center.x - x + PIVOT_Z * Math.sin(ry);
+      py = _center.y - h / 2 - baseY;
+      pz = _center.z - PIVOT_Z + PIVOT_Z * Math.cos(ry);
       scale = 1.16;
       lam = 6;
     } else if (isHovered) {
-      pz = rest.z + 0.16;
-      py = 0.02;
-      ry = rest.ry * 0.3;
-      rz = rest.rz * 0.3;
-      scale = 1.05;
+      // tip out of the row around the bottom-front edge
+      rx = TILT;
+      pz = rest.z + 0.02;
+      ry = rest.ry * 0.2;
+      rz = rest.rz * 0.2;
+      scale = 1.02;
       lam = 12;
     } else {
       py = Math.sin(t * 0.6 + rest.phase) * 0.004; // idle breathing
@@ -203,96 +233,38 @@ export function Book({
     select(isSelected ? null : item.id);
   };
 
-  // page block: recessed inside the cover squares
-  const pagesW = WIDTH - 2 * BOARD_T - 0.005;
-  const pagesH = h - 2 * SQUARE;
-  const pagesD = DEPTH - SPINE_T - 2 * SQUARE;
-  const pagesZ = -DEPTH / 2 + SQUARE + pagesD / 2;
-
   return (
-    <group
-      position={[x, baseY + h / 2, 0]}
-      renderOrder={isSelected ? 10 : 0}
-    >
-      <group
-        ref={inner}
-        position={[0, 0, rest.z]}
-        rotation={[0, rest.ry, rest.rz]}
-      >
-        {/* page block (cream, striated) */}
-        <RoundedBox
-          args={[pagesW, pagesH, pagesD]}
-          radius={0.01}
-          smoothness={3}
-          position={[0, 0, pagesZ]}
-          material={pageMat}
-          raycast={noRaycast}
-          castShadow
-          receiveShadow
-        />
-
-        {/* cover boards (front / back) + spine bridge — the cloth case */}
-        <RoundedBox
-          args={[BOARD_T, h, DEPTH]}
-          radius={0.006}
-          smoothness={3}
-          position={[WIDTH / 2 - BOARD_T / 2, 0, 0]}
-          material={clothMat}
-          raycast={noRaycast}
-          castShadow
-          receiveShadow
-        />
-        <RoundedBox
-          args={[BOARD_T, h, DEPTH]}
-          radius={0.006}
-          smoothness={3}
-          position={[-WIDTH / 2 + BOARD_T / 2, 0, 0]}
-          material={clothMat}
-          raycast={noRaycast}
-          castShadow
-          receiveShadow
-        />
-        <RoundedBox
-          args={[WIDTH, h, SPINE_T]}
-          radius={0.01}
-          smoothness={3}
-          position={[0, 0, DEPTH / 2 - SPINE_T / 2]}
-          material={clothMat}
-          raycast={noRaycast}
-          castShadow
-          receiveShadow
-        />
-
-        {/* foil title decal, sitting just proud of the cloth spine */}
-        <mesh
-          position={[0, 0, DEPTH / 2 + 0.004]}
-          material={spineMat}
-          raycast={noRaycast}
-        >
-          <planeGeometry args={[WIDTH * 0.84, h * 0.82]} />
-        </mesh>
-
-        {/* real cover art, shown on the front board once loaded */}
-        {coverTex && (
+    <group position={[x, baseY, PIVOT_Z]}>
+      <group ref={inner}>
+        {/* book centered relative to the bottom-front pivot */}
+        <group position={[0, h / 2, -PIVOT_Z]}>
+          {/* the case: one bent slab, jacket outside / endpaper inside */}
           <mesh
-            position={[WIDTH / 2 + 0.004, 0, 0]}
-            rotation={[0, Math.PI / 2, 0]}
-            material={coverMat}
+            geometry={caseGeo}
+            material={caseMaterials}
             raycast={noRaycast}
-          >
-            <planeGeometry args={[DEPTH * 0.86, h * 0.86]} />
-          </mesh>
-        )}
+            castShadow
+            receiveShadow
+          />
 
-        {/* invisible hit proxy — keeps hover/click on one clean target */}
-        <mesh
-          visible={false}
-          onPointerOver={onOver}
-          onPointerOut={onOut}
-          onClick={onClick}
-        >
-          <boxGeometry args={[WIDTH, h, DEPTH]} />
-        </mesh>
+          {/* page block, recessed inside the boards */}
+          <mesh
+            geometry={pageGeo}
+            material={sharedPageMaterial()}
+            position={[0, 0, pagesZ]}
+            raycast={noRaycast}
+            receiveShadow
+          />
+
+          {/* invisible hit proxy — keeps hover/click on one clean target */}
+          <mesh
+            geometry={hitGeo}
+            visible={false}
+            onPointerOver={onOver}
+            onPointerOut={onOut}
+            onClick={onClick}
+          />
+        </group>
       </group>
     </group>
   );

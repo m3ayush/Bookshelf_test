@@ -2,6 +2,7 @@
 
 import { useBookshelf } from "@/lib/store";
 import { computeStats } from "@/lib/stats";
+import { CASE_CAPACITY } from "@/components/three/layout";
 import {
   LEVELS,
   levelForCount,
@@ -18,6 +19,8 @@ export function StatsPanel() {
   if (!open) return null;
 
   const stats = computeStats(shelf);
+  const bookcases = Math.max(1, Math.ceil(shelf.length / CASE_CAPACITY));
+  const bestRating = shelf.reduce((m, i) => Math.max(m, i.rating ?? 0), 0);
   const level = levelForCount(stats.booksRead);
   const next = nextLevel(stats.booksRead);
   const progress = progressToNext(stats.booksRead);
@@ -75,6 +78,8 @@ export function StatsPanel() {
           n={stats.avgRating ? `${stats.avgRating.toFixed(1)}★` : "—"}
           label="Avg rating"
         />
+        <Stat n={bestRating ? `${bestRating}★` : "—"} label="Top rating" />
+        <Stat n={bookcases} label="Bookcases" />
         <Stat n={stats.topGenres.length} label="Genres" />
       </div>
 

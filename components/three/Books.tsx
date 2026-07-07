@@ -8,11 +8,9 @@ import { Book } from "./Book";
 export function Books({
   shelf,
   layout,
-  presentY,
 }: {
   shelf: ShelfItem[];
   layout: ShelfLayout;
-  presentY: number;
 }) {
   return (
     <group>
@@ -20,13 +18,7 @@ export function Books({
         const slot = layout.slots[i];
         if (!slot) return null;
         return (
-          <Book
-            key={item.id}
-            item={item}
-            x={slot.x}
-            baseY={slot.baseY}
-            presentY={presentY}
-          />
+          <Book key={item.id} item={item} x={slot.x} baseY={slot.baseY} />
         );
       })}
     </group>
